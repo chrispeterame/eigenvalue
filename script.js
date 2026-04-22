@@ -54,7 +54,7 @@ document.addEventListener('DOMContentLoaded', function() {
         matrixContainer.appendChild(matrixDiv);
     }
     
-    // 计算并显示特征值
+    // 计算并显示特征值和特征向量
     function calculateAndShowEigenvalues() {
         if (!getMatrixFromInputs()) {
             alert('请输入有效的矩阵元素！');
@@ -63,7 +63,17 @@ document.addEventListener('DOMContentLoaded', function() {
         
         try {
             const eigenvalues = calculateEigenvalues(currentMatrix);
-            displayEigenvalues(eigenvalues);
+            const eigenvaluesWithEigenvectors = [];
+            
+            for (const eigenvalue of eigenvalues) {
+                const eigenvectors = calculateEigenvectors(currentMatrix, eigenvalue);
+                eigenvaluesWithEigenvectors.push({
+                    eigenvalue: eigenvalue,
+                    eigenvectors: eigenvectors
+                });
+            }
+            
+            displayEigenvalues(eigenvaluesWithEigenvectors);
             showStep(3);
         } catch (error) {
             alert('计算特征值时出错：' + error.message);
@@ -314,19 +324,174 @@ document.addEventListener('DOMContentLoaded', function() {
         return matrix;
     }
     
-    // 显示特征值
-    function displayEigenvalues(eigenvalues) {
+    // 矩阵减法：A - B
+    function matrixSubtract(A, B) {
+        const n = A.length;
+        const C = [];
+        
+        for (let i = 0; i < n; i++) {
+            C[i] = [];
+            for (let j = 0; j < n; j++) {
+                C[i][j] = A[i][j] - B[i][j];
+            }
+        }
+        
+        return C;
+    }
+    
+    // 计算 A - λI
+    function matrixMinusLambdaI(matrix, lambda) {
+        const n = matrix.length;
+        const result = JSON.parse(JSON.stringify(matrix));
+        
+        for (let i = 0; i < n; i++) {
+            result[i][i] -= lambda;
+        }
+        
+        return result;
+    }
+    
+    // 高斯消元法求解齐次线性方程组 Ax = 0
+    function gaussianEliminationHomogeneous(matrix) {
+        const n = matrix.length;
+        const m = matrix[0].length;
+        const A = JSON.parse(JSON.stringify(matrix));
+        
+        let lead = 0;
+        for (let r = 0; r < n; r++) {
+            if (lead >= m) {
+                break;
+            }
+            
+            let i = r;
+            while (Math.abs(A[i][lead]) < 1e-10) {
+                i++;
+                if (i === n) {
+                    i = r;
+                    lead++;
+                    if (lead === m) {
+                        break;
+                    }
+                }
+            }
+            
+            if (lead >= m) {
+                break;
+            }
+            
+            [A[i], A[r]] = [A[r], A[i]];
+            
+            const pivot = A[r][lead];
+            if (Math.abs(pivot) > 1e-10) {
+                for (let j = lead; j < m; j++) {
+                    A[r][j] /= pivot;
+                }
+            }
+            
+            for (let i = 0; i < n; i++) {
+                if (i !== r && Math.abs(A[i][lead]) > 1e-10) {
+                    const factor = A[i][lead];
+                    for (let j = lead; j < m; j++) {
+                        A[i][j] -= factor * A[r][j];
+                    }
+                }
+            }
+            
+            lead++;
+        }
+        
+        const pivotCols = [];
+        for (let r = 0; r < n; r++) {
+            for (let c = 0; c < m; c++) {
+                if (Math.abs(A[r][c] - 1) < 1e-10) {
+                    pivotCols.push(c);
+                    break;
+                }
+            }
+        }
+        
+        const freeVars = [];
+        for (let c = 0; c < m; c++) {
+            if (!pivotCols.includes(c)) {
+                freeVars.push(c);
+            }
+        }
+        
+        if (freeVars.length === 0) {
+            return null;
+        }
+        
+        const solutions = [];
+        for (const freeVar of freeVars) {
+            const solution = new Array(m).fill(0);
+            solution[freeVar] = 1;
+            
+            for (let r = n - 1; r >= 0; r--) {
+                let pivotCol = -1;
+                for (let c = 0; c < m; c++) {
+                    if (Math.abs(A[r][c] - 1) < 1e-10) {
+                        pivotCol = c;
+                        break;
+                    }
+                }
+                
+                if (pivotCol >= 0) {
+                    let sum = 0;
+                    for (let c = pivotCol + 1; c < m; c++) {
+                        sum += A[r][c] * solution[c];
+                    }
+                    solution[pivotCol] = -sum;
+                }
+            }
+            
+            solutions.push(solution);
+        }
+        
+        return solutions;
+    }
+    
+    // 归一化向量
+    function normalizeVector(vector) {
+        const norm = Math.sqrt(vector.reduce((sum, val) => sum + val * val, 0));
+        if (norm < 1e-10) {
+            return vector;
+        }
+        return vector.map(val => val / norm);
+    }
+    
+    // 计算特征向量
+    function calculateEigenvectors(matrix, eigenvalue) {
+        if (typeof eigenvalue === 'object') {
+            return null;
+        }
+        
+        const A = matrixMinusLambdaI(matrix, eigenvalue);
+        const solutions = gaussianEliminationHomogeneous(A);
+        
+        if (!solutions) {
+            return null;
+        }
+        
+        const eigenvectors = solutions.map(solution => normalizeVector(solution));
+        return eigenvectors;
+    }
+    
+    // 显示特征值和特征向量
+    function displayEigenvalues(eigenvaluesWithEigenvectors) {
         resultContainer.innerHTML = '';
         
         const title = document.createElement('div');
         title.className = 'result-title';
-        title.textContent = `该${matrixOrder}阶方阵的特征值为：`;
+        title.textContent = `该${matrixOrder}阶方阵的特征值及对应的特征向量为：`;
         resultContainer.appendChild(title);
         
         const list = document.createElement('ul');
         list.className = 'eigenvalues-list';
         
-        eigenvalues.forEach((eigenvalue, index) => {
+        eigenvaluesWithEigenvectors.forEach((item, index) => {
+            const eigenvalue = item.eigenvalue;
+            const eigenvectors = item.eigenvectors;
+            
             const li = document.createElement('li');
             let valueStr;
             
@@ -339,7 +504,40 @@ document.addEventListener('DOMContentLoaded', function() {
                 valueStr = eigenvalue.toFixed(6);
             }
             
-            li.innerHTML = `<span class="eigenvalue-label">λ${index + 1}:</span> <span class="eigenvalue-value">${valueStr}</span>`;
+            let content = `<span class="eigenvalue-label">λ${index + 1}:</span> <span class="eigenvalue-value">${valueStr}</span>`;
+            
+            if (eigenvectors && eigenvectors.length > 0) {
+                content += '<div class="eigenvectors-section">';
+                content += '<span class="eigenvectors-label">对应的特征向量：</span>';
+                content += '<div class="eigenvectors-list">';
+                
+                eigenvectors.forEach((vector, vecIndex) => {
+                    const vectorStr = vector.map(v => {
+                        if (Math.abs(v) < 1e-10) {
+                            return '0.000000';
+                        }
+                        return v.toFixed(6);
+                    }).join(', ');
+                    
+                    content += `<div class="eigenvector-item">`;
+                    content += `<span class="eigenvector-label">v${index + 1}-${vecIndex + 1}:</span> `;
+                    content += `<span class="eigenvector-value">[${vectorStr}]</span>`;
+                    content += `</div>`;
+                });
+                
+                content += '</div>';
+                content += '</div>';
+            } else if (typeof eigenvalue !== 'object') {
+                content += '<div class="eigenvectors-section">';
+                content += '<span class="eigenvectors-label">注意：无法计算该特征值对应的特征向量</span>';
+                content += '</div>';
+            } else {
+                content += '<div class="eigenvectors-section">';
+                content += '<span class="eigenvectors-label">注意：复特征值对应的特征向量为复向量，暂不显示</span>';
+                content += '</div>';
+            }
+            
+            li.innerHTML = content;
             list.appendChild(li);
         });
         
