@@ -3,6 +3,117 @@ document.addEventListener('DOMContentLoaded', function() {
     let matrixOrder = 2;
     let currentMatrix = [];
     
+    // 复数运算辅助函数
+    function isComplex(val) {
+        return typeof val === 'object';
+    }
+    
+    function toComplex(val) {
+        if (isComplex(val)) {
+            return val;
+        }
+        return { real: val, imaginary: 0 };
+    }
+    
+    function complexAdd(a, b) {
+        a = toComplex(a);
+        b = toComplex(b);
+        return {
+            real: a.real + b.real,
+            imaginary: a.imaginary + b.imaginary
+        };
+    }
+    
+    function complexSubtract(a, b) {
+        a = toComplex(a);
+        b = toComplex(b);
+        return {
+            real: a.real - b.real,
+            imaginary: a.imaginary - b.imaginary
+        };
+    }
+    
+    function complexMultiply(a, b) {
+        a = toComplex(a);
+        b = toComplex(b);
+        return {
+            real: a.real * b.real - a.imaginary * b.imaginary,
+            imaginary: a.real * b.imaginary + a.imaginary * b.real
+        };
+    }
+    
+    function complexDivide(a, b) {
+        a = toComplex(a);
+        b = toComplex(b);
+        const denominator = b.real * b.real + b.imaginary * b.imaginary;
+        if (Math.abs(denominator) < 1e-10) {
+            return { real: 0, imaginary: 0 };
+        }
+        return {
+            real: (a.real * b.real + a.imaginary * b.imaginary) / denominator,
+            imaginary: (a.imaginary * b.real - a.real * b.imaginary) / denominator
+        };
+    }
+    
+    function complexAbs(a) {
+        a = toComplex(a);
+        return Math.sqrt(a.real * a.real + a.imaginary * a.imaginary);
+    }
+    
+    function complexConj(a) {
+        a = toComplex(a);
+        return {
+            real: a.real,
+            imaginary: -a.imaginary
+        };
+    }
+    
+    function complexIsZero(a) {
+        return complexAbs(a) < 1e-10;
+    }
+    
+    function complexIsEqual(a, b) {
+        return complexAbs(complexSubtract(a, b)) < 1e-10;
+    }
+    
+    function complexToString(a) {
+        if (!isComplex(a)) {
+            return a.toFixed(6);
+        }
+        
+        if (complexIsZero(a)) {
+            return '0.000000';
+        }
+        
+        const real = a.real;
+        const imag = a.imaginary;
+        
+        if (Math.abs(real) < 1e-10) {
+            if (Math.abs(imag - 1) < 1e-10) {
+                return 'i';
+            } else if (Math.abs(imag + 1) < 1e-10) {
+                return '-i';
+            } else {
+                return `${imag >= 0 ? '' : '-'}${Math.abs(imag).toFixed(6)}i`;
+            }
+        }
+        
+        const realStr = real.toFixed(6);
+        
+        if (Math.abs(imag) < 1e-10) {
+            return realStr;
+        }
+        
+        const imagAbs = Math.abs(imag).toFixed(6);
+        const imagSign = imag >= 0 ? '+' : '-';
+        
+        if (Math.abs(Math.abs(imag) - 1) < 1e-10) {
+            return `${realStr} ${imagSign} i`;
+        }
+        
+        return `${realStr} ${imagSign} ${imagAbs}i`;
+    }
+    
     // DOM元素
     const step1 = document.getElementById('step1');
     const step2 = document.getElementById('step2');
@@ -339,16 +450,129 @@ document.addEventListener('DOMContentLoaded', function() {
         return C;
     }
     
-    // 计算 A - λI
+    // 计算 A - λI（支持复特征值）
     function matrixMinusLambdaI(matrix, lambda) {
         const n = matrix.length;
-        const result = JSON.parse(JSON.stringify(matrix));
+        const result = [];
         
         for (let i = 0; i < n; i++) {
-            result[i][i] -= lambda;
+            result[i] = [];
+            for (let j = 0; j < n; j++) {
+                result[i][j] = toComplex(matrix[i][j]);
+            }
+        }
+        
+        for (let i = 0; i < n; i++) {
+            result[i][i] = complexSubtract(result[i][i], lambda);
         }
         
         return result;
+    }
+    
+    // 复数版高斯消元法求解齐次线性方程组 Ax = 0
+    function gaussianEliminationHomogeneousComplex(matrix) {
+        const n = matrix.length;
+        const m = matrix[0].length;
+        const A = [];
+        
+        for (let i = 0; i < n; i++) {
+            A[i] = [];
+            for (let j = 0; j < m; j++) {
+                A[i][j] = toComplex(matrix[i][j]);
+            }
+        }
+        
+        let lead = 0;
+        for (let r = 0; r < n; r++) {
+            if (lead >= m) {
+                break;
+            }
+            
+            let i = r;
+            while (complexIsZero(A[i][lead])) {
+                i++;
+                if (i === n) {
+                    i = r;
+                    lead++;
+                    if (lead === m) {
+                        break;
+                    }
+                }
+            }
+            
+            if (lead >= m) {
+                break;
+            }
+            
+            [A[i], A[r]] = [A[r], A[i]];
+            
+            const pivot = A[r][lead];
+            if (!complexIsZero(pivot)) {
+                for (let j = lead; j < m; j++) {
+                    A[r][j] = complexDivide(A[r][j], pivot);
+                }
+            }
+            
+            for (let i = 0; i < n; i++) {
+                if (i !== r && !complexIsZero(A[i][lead])) {
+                    const factor = A[i][lead];
+                    for (let j = lead; j < m; j++) {
+                        A[i][j] = complexSubtract(A[i][j], complexMultiply(factor, A[r][j]));
+                    }
+                }
+            }
+            
+            lead++;
+        }
+        
+        const pivotCols = [];
+        for (let r = 0; r < n; r++) {
+            for (let c = 0; c < m; c++) {
+                if (complexIsEqual(A[r][c], 1)) {
+                    pivotCols.push(c);
+                    break;
+                }
+            }
+        }
+        
+        const freeVars = [];
+        for (let c = 0; c < m; c++) {
+            if (!pivotCols.includes(c)) {
+                freeVars.push(c);
+            }
+        }
+        
+        if (freeVars.length === 0) {
+            return null;
+        }
+        
+        const solutions = [];
+        for (const freeVar of freeVars) {
+            const solution = new Array(m).fill(null).map(() => ({ real: 0, imaginary: 0 }));
+            solution[freeVar] = { real: 1, imaginary: 0 };
+            
+            for (let r = n - 1; r >= 0; r--) {
+                let pivotCol = -1;
+                for (let c = 0; c < m; c++) {
+                    if (complexIsEqual(A[r][c], 1)) {
+                        pivotCol = c;
+                        break;
+                    }
+                }
+                
+                if (pivotCol >= 0) {
+                    let sum = { real: 0, imaginary: 0 };
+                    for (let c = pivotCol + 1; c < m; c++) {
+                        sum = complexAdd(sum, complexMultiply(A[r][c], solution[c]));
+                    }
+                    solution[pivotCol] = complexSubtract({ real: 0, imaginary: 0 }, sum);
+                }
+            }
+            
+            solutions.push(solution);
+        }
+        
+        return solutions;
     }
     
     // 高斯消元法求解齐次线性方程组 Ax = 0
@@ -450,7 +674,7 @@ document.addEventListener('DOMContentLoaded', function() {
         return solutions;
     }
     
-    // 归一化向量
+    // 归一化向量（实数版本）
     function normalizeVector(vector) {
         const norm = Math.sqrt(vector.reduce((sum, val) => sum + val * val, 0));
         if (norm < 1e-10) {
@@ -459,21 +683,41 @@ document.addEventListener('DOMContentLoaded', function() {
         return vector.map(val => val / norm);
     }
     
-    // 计算特征向量
-    function calculateEigenvectors(matrix, eigenvalue) {
-        if (typeof eigenvalue === 'object') {
-            return null;
+    // 归一化复向量
+    function normalizeVectorComplex(vector) {
+        let normSquared = 0;
+        for (const val of vector) {
+            const abs = complexAbs(val);
+            normSquared += abs * abs;
+        }
+        const norm = Math.sqrt(normSquared);
+        
+        if (norm < 1e-10) {
+            return vector;
         }
         
+        return vector.map(val => complexDivide(val, norm));
+    }
+    
+    // 计算特征向量（支持复特征值）
+    function calculateEigenvectors(matrix, eigenvalue) {
         const A = matrixMinusLambdaI(matrix, eigenvalue);
-        const solutions = gaussianEliminationHomogeneous(A);
+        const solutions = gaussianEliminationHomogeneousComplex(A);
         
         if (!solutions) {
             return null;
         }
         
-        const eigenvectors = solutions.map(solution => normalizeVector(solution));
-        return eigenvectors;
+        if (isComplex(eigenvalue)) {
+            const eigenvectors = solutions.map(solution => normalizeVectorComplex(solution));
+            return eigenvectors;
+        } else {
+            const realSolutions = solutions.map(solution => 
+                solution.map(v => isComplex(v) ? v.real : v)
+            );
+            const eigenvectors = realSolutions.map(solution => normalizeVector(solution));
+            return eigenvectors;
+        }
     }
     
     // 显示特征值和特征向量
@@ -493,16 +737,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const eigenvectors = item.eigenvectors;
             
             const li = document.createElement('li');
-            let valueStr;
-            
-            if (typeof eigenvalue === 'object') {
-                const real = eigenvalue.real.toFixed(6);
-                const imag = Math.abs(eigenvalue.imaginary).toFixed(6);
-                const sign = eigenvalue.imaginary >= 0 ? '+' : '-';
-                valueStr = `${real} ${sign} ${imag}i`;
-            } else {
-                valueStr = eigenvalue.toFixed(6);
-            }
+            const valueStr = complexToString(eigenvalue);
             
             let content = `<span class="eigenvalue-label">λ${index + 1}:</span> <span class="eigenvalue-value">${valueStr}</span>`;
             
@@ -512,12 +747,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 content += '<div class="eigenvectors-list">';
                 
                 eigenvectors.forEach((vector, vecIndex) => {
-                    const vectorStr = vector.map(v => {
-                        if (Math.abs(v) < 1e-10) {
-                            return '0.000000';
-                        }
-                        return v.toFixed(6);
-                    }).join(', ');
+                    const vectorStr = vector.map(v => complexToString(v)).join(', ');
                     
                     content += `<div class="eigenvector-item">`;
                     content += `<span class="eigenvector-label">v${index + 1}-${vecIndex + 1}:</span> `;
@@ -527,13 +757,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 
                 content += '</div>';
                 content += '</div>';
-            } else if (typeof eigenvalue !== 'object') {
-                content += '<div class="eigenvectors-section">';
-                content += '<span class="eigenvectors-label">注意：无法计算该特征值对应的特征向量</span>';
-                content += '</div>';
             } else {
                 content += '<div class="eigenvectors-section">';
-                content += '<span class="eigenvectors-label">注意：复特征值对应的特征向量为复向量，暂不显示</span>';
+                content += '<span class="eigenvectors-label">注意：无法计算该特征值对应的特征向量</span>';
                 content += '</div>';
             }
             
