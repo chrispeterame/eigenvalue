@@ -165,7 +165,68 @@ document.addEventListener('DOMContentLoaded', function() {
         matrixContainer.appendChild(matrixDiv);
     }
     
-    // 计算并显示特征值和特征向量
+    function isEigenvalueValid(eigenvalue) {
+        if (eigenvalue === null || eigenvalue === undefined) {
+            return false;
+        }
+        if (typeof eigenvalue === 'number') {
+            return !isNaN(eigenvalue) && isFinite(eigenvalue);
+        }
+        if (isComplex(eigenvalue)) {
+            return !isNaN(eigenvalue.real) && !isNaN(eigenvalue.imaginary) &&
+                   isFinite(eigenvalue.real) && isFinite(eigenvalue.imaginary);
+        }
+        return false;
+    }
+    
+    function eigenvaluesEqual(lambda1, lambda2) {
+        if (isComplex(lambda1) || isComplex(lambda2)) {
+            return complexIsEqual(lambda1, lambda2);
+        }
+        return Math.abs(lambda1 - lambda2) < 1e-8;
+    }
+    
+    function findEigenvalueGroup(eigenvalue, groups) {
+        for (let i = 0; i < groups.length; i++) {
+            if (eigenvaluesEqual(groups[i].eigenvalue, eigenvalue)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+    
+    function removeDuplicateVectors(vectors) {
+        if (!vectors || vectors.length === 0) {
+            return [];
+        }
+        
+        const uniqueVectors = [];
+        
+        for (const vec of vectors) {
+            let isDuplicate = false;
+            
+            for (const existingVec of uniqueVectors) {
+                let allSame = true;
+                for (let i = 0; i < vec.length; i++) {
+                    if (!complexIsEqual(vec[i], existingVec[i])) {
+                        allSame = false;
+                        break;
+                    }
+                }
+                if (allSame) {
+                    isDuplicate = true;
+                    break;
+                }
+            }
+            
+            if (!isDuplicate) {
+                uniqueVectors.push(vec);
+            }
+        }
+        
+        return uniqueVectors;
+    }
+    
     function calculateAndShowEigenvalues() {
         if (!getMatrixFromInputs()) {
             alert('请输入有效的矩阵元素！');
@@ -174,17 +235,37 @@ document.addEventListener('DOMContentLoaded', function() {
         
         try {
             const eigenvalues = calculateEigenvalues(currentMatrix);
-            const eigenvaluesWithEigenvectors = [];
             
-            for (const eigenvalue of eigenvalues) {
-                const eigenvectors = calculateEigenvectors(currentMatrix, eigenvalue);
-                eigenvaluesWithEigenvectors.push({
-                    eigenvalue: eigenvalue,
-                    eigenvectors: eigenvectors
-                });
+            const validEigenvalues = eigenvalues.filter(ev => isEigenvalueValid(ev));
+            
+            if (validEigenvalues.length === 0) {
+                alert('无法计算有效的特征值！');
+                return;
             }
             
-            displayEigenvalues(eigenvaluesWithEigenvectors);
+            const eigenvalueGroups = [];
+            
+            for (const eigenvalue of validEigenvalues) {
+                const groupIndex = findEigenvalueGroup(eigenvalue, eigenvalueGroups);
+                
+                if (groupIndex >= 0) {
+                    eigenvalueGroups[groupIndex].algebraicMultiplicity++;
+                } else {
+                    const eigenvectors = calculateEigenvectors(currentMatrix, eigenvalue);
+                    
+                    const uniqueEigenvectors = eigenvectors ? 
+                        removeDuplicateVectors(eigenvectors) : [];
+                    
+                    eigenvalueGroups.push({
+                        eigenvalue: eigenvalue,
+                        algebraicMultiplicity: 1,
+                        geometricMultiplicity: uniqueEigenvectors.length,
+                        eigenvectors: uniqueEigenvectors
+                    });
+                }
+            }
+            
+            displayEigenvalues(eigenvalueGroups);
             showStep(3);
         } catch (error) {
             alert('计算特征值时出错：' + error.message);
@@ -292,34 +373,59 @@ document.addEventListener('DOMContentLoaded', function() {
         const g = (2 * b * b * b / (a * a * a) - 9 * b * c / (a * a) + 27 * d / a) / 27;
         const h = g * g / 4 + f * f * f / 27;
         
-        if (h <= 0) {
+        if (Math.abs(h) < 1e-10) {
+            const p_val = -b / (3 * a);
+            
+            if (Math.abs(f) < 1e-10 && Math.abs(g) < 1e-10) {
+                return [p_val, p_val, p_val];
+            } else {
+                const i = Math.sqrt(g * g / 4);
+                const j = Math.cbrt(i);
+                const l = j * -1;
+                
+                return [
+                    2 * j + p_val,
+                    l + p_val,
+                    l + p_val
+                ];
+            }
+        } else if (h < 0) {
             const i = Math.sqrt(g * g / 4 - h);
             const j = Math.cbrt(i);
-            const k = Math.acos(-g / (2 * i));
+            
+            let k;
+            if (Math.abs(i) < 1e-10) {
+                k = 0;
+            } else {
+                const arg = -g / (2 * i);
+                const clampedArg = Math.max(-1, Math.min(1, arg));
+                k = Math.acos(clampedArg);
+            }
+            
             const l = j * -1;
             const m = Math.cos(k / 3);
             const n = Math.sqrt(3) * Math.sin(k / 3);
-            const p = -b / (3 * a);
+            const p_val = -b / (3 * a);
             
             return [
-                2 * j * Math.cos(k / 3) + p,
-                l * (m + n) + p,
-                l * (m - n) + p
+                2 * j * Math.cos(k / 3) + p_val,
+                l * (m + n) + p_val,
+                l * (m - n) + p_val
             ];
         } else {
             const R = -g / 2 + Math.sqrt(h);
             const S = Math.cbrt(R);
             const T = -g / 2 - Math.sqrt(h);
             const U = Math.cbrt(T);
-            const p = -b / (3 * a);
+            const p_val = -b / (3 * a);
             
-            const realPart = p + S + U;
+            const realPart = p_val + S + U;
             const imaginaryPart = (S - U) * Math.sqrt(3) / 2;
             
             return [
                 realPart,
-                { real: p - (S + U) / 2, imaginary: imaginaryPart },
-                { real: p - (S + U) / 2, imaginary: -imaginaryPart }
+                { real: p_val - (S + U) / 2, imaginary: imaginaryPart },
+                { real: p_val - (S + U) / 2, imaginary: -imaginaryPart }
             ];
         }
     }
@@ -729,21 +835,42 @@ document.addEventListener('DOMContentLoaded', function() {
         title.textContent = `该${matrixOrder}阶方阵的特征值及对应的特征向量为：`;
         resultContainer.appendChild(title);
         
+        let isDefective = false;
+        for (const item of eigenvaluesWithEigenvectors) {
+            if (item.algebraicMultiplicity > item.geometricMultiplicity) {
+                isDefective = true;
+                break;
+            }
+        }
+        
+        if (isDefective) {
+            const notice = document.createElement('div');
+            notice.className = 'defective-notice';
+            notice.textContent = '注意：该矩阵是亏损矩阵（不可对角化），存在特征值的几何重数小于代数重数的情况。';
+            resultContainer.appendChild(notice);
+        }
+        
         const list = document.createElement('ul');
         list.className = 'eigenvalues-list';
         
         eigenvaluesWithEigenvectors.forEach((item, index) => {
             const eigenvalue = item.eigenvalue;
             const eigenvectors = item.eigenvectors;
+            const algebraicMultiplicity = item.algebraicMultiplicity;
+            const geometricMultiplicity = item.geometricMultiplicity;
             
             const li = document.createElement('li');
             const valueStr = complexToString(eigenvalue);
             
             let content = `<span class="eigenvalue-label">λ${index + 1}:</span> <span class="eigenvalue-value">${valueStr}</span>`;
             
+            if (algebraicMultiplicity > 1) {
+                content += `<span class="multiplicity-info"> (代数重数: ${algebraicMultiplicity}, 几何重数: ${geometricMultiplicity})</span>`;
+            }
+            
             if (eigenvectors && eigenvectors.length > 0) {
                 content += '<div class="eigenvectors-section">';
-                content += '<span class="eigenvectors-label">对应的特征向量：</span>';
+                content += `<span class="eigenvectors-label">对应的${geometricMultiplicity}个线性无关特征向量：</span>`;
                 content += '<div class="eigenvectors-list">';
                 
                 eigenvectors.forEach((vector, vecIndex) => {
@@ -757,7 +884,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 
                 content += '</div>';
                 content += '</div>';
-            } else {
+            } else if (geometricMultiplicity === 0) {
                 content += '<div class="eigenvectors-section">';
                 content += '<span class="eigenvectors-label">注意：无法计算该特征值对应的特征向量</span>';
                 content += '</div>';
