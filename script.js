@@ -314,6 +314,16 @@ document.addEventListener('DOMContentLoaded', function() {
         return matrix;
     }
     
+    // 格式化数字，智能显示
+    function formatNumber(num) {
+        if (Math.abs(num - Math.round(num)) < 1e-10) {
+            return Math.round(num).toString();
+        }
+        let formatted = num.toPrecision(8);
+        formatted = formatted.replace(/\.?0+$/, '');
+        return formatted;
+    }
+    
     // 显示特征值
     function displayEigenvalues(eigenvalues) {
         resultContainer.innerHTML = '';
@@ -331,12 +341,25 @@ document.addEventListener('DOMContentLoaded', function() {
             let valueStr;
             
             if (typeof eigenvalue === 'object') {
-                const real = eigenvalue.real.toFixed(6);
-                const imag = Math.abs(eigenvalue.imaginary).toFixed(6);
+                const real = formatNumber(eigenvalue.real);
+                const imag = formatNumber(Math.abs(eigenvalue.imaginary));
                 const sign = eigenvalue.imaginary >= 0 ? '+' : '-';
-                valueStr = `${real} ${sign} ${imag}i`;
+                
+                if (eigenvalue.real === 0) {
+                    if (eigenvalue.imaginary >= 0) {
+                        valueStr = `${imag}i`;
+                    } else {
+                        valueStr = `-${imag}i`;
+                    }
+                } else {
+                    if (eigenvalue.imaginary >= 0) {
+                        valueStr = `${real} + ${imag}i`;
+                    } else {
+                        valueStr = `${real} - ${imag}i`;
+                    }
+                }
             } else {
-                valueStr = eigenvalue.toFixed(6);
+                valueStr = formatNumber(eigenvalue);
             }
             
             li.innerHTML = `<span class="eigenvalue-label">λ${index + 1}:</span> <span class="eigenvalue-value">${valueStr}</span>`;
