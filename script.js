@@ -280,7 +280,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // QR分解
     function qrDecomposition(matrix) {
         const n = matrix.length;
-        const Q = identityMatrix(n);
+        let Q = identityMatrix(n);
         let R = JSON.parse(JSON.stringify(matrix));
         const epsilon = 1e-12;
         
