@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>方阵特征值计算器</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <h1>方阵特征值计算器</h1>
+        
+        <div class="step-container">
+            <div class="step active" id="step1">
+                <h2>第一步：选择方阵阶数</h2>
+                <div class="order-selection">
+                    <label for="matrix-order">请选择方阵阶数 (n):</label>
+                    <select id="matrix-order">
+                        <option value="2">2阶</option>
+                        <option value="3">3阶</option>
+                        <option value="4">4阶</option>
+                        <option value="5">5阶</option>
+                    </select>
+                    <button id="confirm-order" class="btn">确定阶数</button>
+                </div>
+            </div>
+            
+            <div class="step" id="step2" style="display: none;">
+                <h2>第二步：输入矩阵元素</h2>
+                <div id="matrix-container"></div>
+                <div class="button-group">
+                    <button id="back-to-step1" class="btn btn-secondary">返回修改</button>
+                    <button id="calculate-eigenvalues" class="btn">计算特征值</button>
+                </div>
+            </div>
+            
+            <div class="step" id="step3" style="display: none;">
+                <h2>第三步：计算结果</h2>
+                <div id="result-container"></div>
+                <div class="button-group">
+                    <button id="back-to-step2" class="btn btn-secondary">返回修改</button>
+                    <button id="calculate-new" class="btn">重新计算</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script src="script.js"></script>
+</body>
+</html>
