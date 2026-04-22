@@ -203,15 +203,36 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
     
+    // 检查矩阵中是否包含无效值（NaN或Infinity）
+    function hasInvalidValues(matrix) {
+        const n = matrix.length;
+        for (let i = 0; i < n; i++) {
+            for (let j = 0; j < n; j++) {
+                if (!isValidNumber(matrix[i][j])) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+    
     // 使用QR算法计算特征值
     function calculateEigenvaluesQR(matrix) {
         const n = matrix.length;
         let A = JSON.parse(JSON.stringify(matrix));
-        const maxIterations = 100;
+        const maxIterations = 200;
         const tolerance = 1e-10;
+        
+        if (hasInvalidValues(A)) {
+            throw new Error('矩阵包含无效值（NaN或Infinity）');
+        }
         
         for (let iter = 0; iter < maxIterations; iter++) {
             const shift = A[n-1][n-1];
+            
+            if (!isValidNumber(shift)) {
+                throw new Error('数值计算不稳定，出现了无效值');
+            }
             
             for (let i = 0; i < n; i++) {
                 A[i][i] -= shift;
@@ -220,6 +241,10 @@ document.addEventListener('DOMContentLoaded', function() {
             const { Q, R } = qrDecomposition(A);
             A = matrixMultiply(R, Q);
             
+            if (hasInvalidValues(A)) {
+                throw new Error('QR分解过程中出现数值不稳定');
+            }
+            
             for (let i = 0; i < n; i++) {
                 A[i][i] += shift;
             }
@@ -227,7 +252,7 @@ document.addEventListener('DOMContentLoaded', function() {
             let converged = true;
             for (let i = 1; i < n; i++) {
                 for (let j = 0; j < i; j++) {
-                    if (Math.abs(A[i][j]) > tolerance) {
+                    if (!isValidNumber(A[i][j]) || Math.abs(A[i][j]) > tolerance) {
                         converged = false;
                         break;
                     }
@@ -240,10 +265,16 @@ document.addEventListener('DOMContentLoaded', function() {
         
         const eigenvalues = [];
         for (let i = 0; i < n; i++) {
+            if (!isValidNumber(A[i][i])) {
+                throw new Error('计算结果包含无效值，可能是矩阵奇异或数值不稳定');
+            }
             eigenvalues.push(A[i][i]);
         }
         
-        return eigenvalues.sort((a, b) => b - a);
+        return eigenvalues.sort((a, b) => {
+            if (!isValidNumber(a) || !isValidNumber(b)) return 0;
+            return b - a;
+        });
     }
     
     // QR分解
@@ -251,6 +282,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const n = matrix.length;
         const Q = identityMatrix(n);
         let R = JSON.parse(JSON.stringify(matrix));
+        const epsilon = 1e-12;
         
         for (let k = 0; k < n - 1; k++) {
             const x = [];
@@ -258,22 +290,41 @@ document.addEventListener('DOMContentLoaded', function() {
                 x.push(R[i][k]);
             }
             
-            const norm = Math.sqrt(x.reduce((sum, val) => sum + val * val, 0));
-            if (norm === 0) continue;
+            const squaredNorm = x.reduce((sum, val) => {
+                if (!isValidNumber(val)) return sum;
+                return sum + val * val;
+            }, 0);
+            
+            const norm = Math.sqrt(squaredNorm);
+            if (norm < epsilon) continue;
             
             const v = [...x];
             v[0] += norm * (x[0] >= 0 ? 1 : -1);
-            const vNorm = Math.sqrt(v.reduce((sum, val) => sum + val * val, 0));
-            if (vNorm === 0) continue;
+            
+            const vSquaredNorm = v.reduce((sum, val) => {
+                if (!isValidNumber(val)) return sum;
+                return sum + val * val;
+            }, 0);
+            
+            const vNorm = Math.sqrt(vSquaredNorm);
+            if (vNorm < epsilon) continue;
             
             for (let i = 0; i < v.length; i++) {
-                v[i] /= vNorm;
+                if (isValidNumber(v[i])) {
+                    v[i] /= vNorm;
+                } else {
+                    v[i] = 0;
+                }
             }
             
             const H = identityMatrix(n);
             for (let i = k; i < n; i++) {
                 for (let j = k; j < n; j++) {
-                    H[i][j] -= 2 * v[i - k] * v[j - k];
+                    const vi = v[i - k];
+                    const vj = v[j - k];
+                    if (isValidNumber(vi) && isValidNumber(vj)) {
+                        H[i][j] -= 2 * vi * vj;
+                    }
                 }
             }
             
@@ -314,6 +365,45 @@ document.addEventListener('DOMContentLoaded', function() {
         return matrix;
     }
     
+    // 检查是否为有效数字
+    function isValidNumber(num) {
+        return typeof num === 'number' && !isNaN(num) && isFinite(num);
+    }
+    
+    // 格式化数字，智能显示
+    function formatNumber(num) {
+        if (!isValidNumber(num)) {
+            if (num === null) return 'null';
+            if (num === undefined) return 'undefined';
+            if (isNaN(num)) return 'NaN';
+            if (!isFinite(num)) return num > 0 ? '∞' : '-∞';
+            return String(num);
+        }
+        
+        if (Math.abs(num - Math.round(num)) < 1e-10) {
+            return Math.round(num).toString();
+        }
+        
+        let formatted = num.toPrecision(8);
+        formatted = formatted.replace(/\.?0+$/, '');
+        return formatted;
+    }
+    
+    // 检查是否为复数对象
+    function isComplexNumber(obj) {
+        return obj !== null && 
+               typeof obj === 'object' && 
+               'real' in obj && 
+               'imaginary' in obj &&
+               isValidNumber(obj.real) &&
+               isValidNumber(obj.imaginary);
+    }
+    
+    // 检查数字是否接近0
+    function isNearZero(num) {
+        return isValidNumber(num) && Math.abs(num) < 1e-10;
+    }
+    
     // 显示特征值
     function displayEigenvalues(eigenvalues) {
         resultContainer.innerHTML = '';
@@ -330,13 +420,38 @@ document.addEventListener('DOMContentLoaded', function() {
             const li = document.createElement('li');
             let valueStr;
             
-            if (typeof eigenvalue === 'object') {
-                const real = eigenvalue.real.toFixed(6);
-                const imag = Math.abs(eigenvalue.imaginary).toFixed(6);
-                const sign = eigenvalue.imaginary >= 0 ? '+' : '-';
-                valueStr = `${real} ${sign} ${imag}i`;
+            if (eigenvalue === null || eigenvalue === undefined) {
+                valueStr = formatNumber(eigenvalue);
+            } else if (isComplexNumber(eigenvalue)) {
+                const real = eigenvalue.real;
+                const imaginary = eigenvalue.imaginary;
+                
+                const realStr = formatNumber(real);
+                const imagAbsStr = formatNumber(Math.abs(imaginary));
+                
+                if (isNearZero(real)) {
+                    if (isNearZero(imaginary)) {
+                        valueStr = '0';
+                    } else if (imaginary > 0) {
+                        valueStr = isNearZero(Math.abs(imaginary) - 1) ? 'i' : `${imagAbsStr}i`;
+                    } else {
+                        valueStr = isNearZero(Math.abs(imaginary) - 1) ? '-i' : `-${imagAbsStr}i`;
+                    }
+                } else {
+                    if (isNearZero(imaginary)) {
+                        valueStr = realStr;
+                    } else if (imaginary > 0) {
+                        const imagPart = isNearZero(Math.abs(imaginary) - 1) ? 'i' : `${imagAbsStr}i`;
+                        valueStr = `${realStr} + ${imagPart}`;
+                    } else {
+                        const imagPart = isNearZero(Math.abs(imaginary) - 1) ? 'i' : `${imagAbsStr}i`;
+                        valueStr = `${realStr} - ${imagPart}`;
+                    }
+                }
+            } else if (isValidNumber(eigenvalue)) {
+                valueStr = formatNumber(eigenvalue);
             } else {
-                valueStr = eigenvalue.toFixed(6);
+                valueStr = formatNumber(eigenvalue);
             }
             
             li.innerHTML = `<span class="eigenvalue-label">λ${index + 1}:</span> <span class="eigenvalue-value">${valueStr}</span>`;
